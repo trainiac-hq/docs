@@ -47,6 +47,7 @@ Base URL: `https://api.traini.ac`. `GET /v1` lists everything as JSON.
 | Today's cancellations, with reasons | [`/v1/cancellations`](#cancellations) |
 | Today's headline numbers | [`/v1/summary`](#summary) |
 | Whether the data is fresh right now | [`/v1/status`](#status) |
+| Every train of a network, kept up to date on a page | [`/v1/stream`](#stream) |
 
 ### Four things worth knowing
 
@@ -592,6 +593,80 @@ type Feed = {
 };
 ```
 
+### Stream
+
+`GET /v1/stream?network=bay_area`. Every train of a network with its times
+at each stop, as [server-sent events](https://developer.mozilla.org/docs/Web/API/EventSource):
+everything first, then only what changes.
+
+**Use this for a page that shows a departure board and stays open.** Open
+one stream and keep it. Don't ask [Departures](#departures) every minute
+from each reader's browser: a few thousand readers doing that is more
+than the [limits](#fair-use) allow between everyone, and their requests
+get refused. A stream costs 1 unit to open and nothing after.
+
+Only `network=bay_area` (Caltrain and BART) has a stream so far. Asking for
+Great Britain, or naming no network, is a **503** `network_unavailable`.
+
+```js
+const stream = new EventSource("https://api.traini.ac/v1/stream?network=bay_area");
+const trains = new Map();
+
+stream.addEventListener("snapshot", (e) => {
+  trains.clear();
+  for (const train of JSON.parse(e.data).trains) trains.set(train.id, train);
+});
+stream.addEventListener("update", (e) => {
+  for (const train of JSON.parse(e.data).trains) trains.set(train.id, train);
+});
+stream.addEventListener("remove", (e) => {
+  for (const id of JSON.parse(e.data).ids) trains.delete(id);
+});
+```
+
+| Event | Data | When |
+| --- | --- | --- |
+| `snapshot` | `{ at, trains }` | First, and again whenever the stream reconnects. |
+| `update` | `{ at, trains }` | A train changed or is new. Each comes whole: put it in place of the one with its `id`. |
+| `remove` | `{ at, ids }` | These trains have finished. |
+| `ping` | `{}` | Every 15 seconds. |
+| `error` | `{ error, message }` | The stream was refused, and ends. |
+
+```ts
+type StreamedTrain = {
+  id: string;                 // "CT:665:2026-11-23": the train on its day
+  uid: string;                // "CT:665"
+  date: string;               // its service day
+  headcode: string;           // Caltrain's train number; "" for BART
+  operator: { code: string; name: string };
+  line: string;               // "Local", "Express", "Yellow line"
+  origin: Station | null;
+  destination: Station | null;
+  cancelled: boolean;
+  source: "realtime" | "timetable";  // realtime once the railway has said anything of it
+  calls: {
+    station: Station;
+    arrives: { scheduled: string; expected: string };
+    departs: { scheduled: string; expected: string };
+    calls: boolean;           // false: the railway says it will run through
+  }[];
+};
+type Station = { type: "station"; crs: string; name: string | null };
+```
+
+A train is sent from three hours before it leaves its first stop until two
+minutes after it is expected at its last. Times are ISO 8601 on the Bay
+Area's clock. Until the railway says anything of a train, `expected` is the
+planned time.
+
+To draw a station's board: take the trains with a call at that station
+whose `departs.expected` is still to come, and sort by it. "Calling at"
+another station is a later call with that `crs`. Find a station's `crs`
+with [Station search](#station-search).
+
+Up to 6 streams an address. The browser's `EventSource` reconnects by
+itself, and a new `snapshot` follows.
+
 ## When something goes wrong
 
 Errors are `{"type": "error", "error": {…}}`, and the HTTP status tells you
@@ -739,9 +814,12 @@ work**, not requests, across `/v1`, `/api` and `/mcp` together:
 
 - **120 units a minute per address** (about 40 departure boards). Go over
   and you get a **429** `rate_limited` with `Retry-After`.
-- **20 units running at once across everyone.** If the database is busy, a
-  request waits up to two seconds, then gets a **503** `database_busy` with
-  `Retry-After: 1`.
+- **14 units running at once across everyone, and 9 on any one endpoint.**
+  These are shared by every caller, not counted per address. If they are
+  taken, a request waits up to two seconds, then gets a **503**
+  `database_busy` with `Retry-After: 1`. A page with many readers, each
+  asking from their own browser, will meet this limit long before the one
+  above: use the [stream](#stream), which doesn't count against it.
 
 Every answer tells you where you stand, in headers a browser can read too:
 `X-Request-Units` (what this cost), `RateLimit-Limit`, `RateLimit-Remaining`,
