@@ -2143,8 +2143,11 @@
             "description": "TRUST reports a pass as a departure."
           },
           "delay_minutes": {
-            "type": "integer",
-            "description": "Negative is early."
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Negative is early. null off its route, where TRUST gives none."
           },
           "off_route": {
             "type": "boolean",
@@ -2215,6 +2218,72 @@
         ],
         "additionalProperties": false
       },
+      "ProgressCancelled": {
+        "description": "It will make none of the calls it had left. A train cancelled from somewhere on is not this until then: it runs, and its destination is where it now ends.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "cancelled"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the railway said so. null when only the timetable has."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, in plain English. null when the railway has not said."
+          },
+          "planned": {
+            "type": "boolean",
+            "description": "The timetable cancelled it beforehand, rather than something going wrong on the day."
+          },
+          "departs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Booked departure from its origin. null when no schedule matched the run."
+          },
+          "arrives": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Booked arrival at its destination."
+          },
+          "last_report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when it was never reported."
+          }
+        },
+        "required": [
+          "type",
+          "since",
+          "reason",
+          "planned",
+          "departs",
+          "arrives",
+          "last_report"
+        ],
+        "additionalProperties": false
+      },
       "ProgressFinished": {
         "description": "Arrived at its destination.",
         "type": "object",
@@ -2243,6 +2312,9 @@
           },
           {
             "$ref": "#/components/schemas/ProgressFinished"
+          },
+          {
+            "$ref": "#/components/schemas/ProgressCancelled"
           }
         ],
         "discriminator": {
@@ -2250,12 +2322,13 @@
           "mapping": {
             "not_started": "#/components/schemas/ProgressNotStarted",
             "running": "#/components/schemas/ProgressRunning",
-            "finished": "#/components/schemas/ProgressFinished"
+            "finished": "#/components/schemas/ProgressFinished",
+            "cancelled": "#/components/schemas/ProgressCancelled"
           }
         }
       },
       "TrainRun": {
-        "description": "One run of a train. origin and destination are null when no schedule matched the run.",
+        "description": "One run of a train. origin and destination are where it starts and ends today, and null when no schedule matched the run.",
         "type": "object",
         "properties": {
           "train": {
@@ -2697,13 +2770,14 @@
             ]
           },
           "time": {
-            "$ref": "#/components/schemas/Time"
+            "$ref": "#/components/schemas/MovementTime"
           },
           "platform": {
             "$ref": "#/components/schemas/Platform"
           },
           "off_route": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Reported somewhere its schedule does not go."
           }
         },
         "required": [
@@ -2713,6 +2787,36 @@
           "time",
           "platform",
           "off_route"
+        ],
+        "additionalProperties": false
+      },
+      "MovementTime": {
+        "description": "When a movement was timetabled and when it happened. scheduled and delay_minutes are null for a train off its route, which the timetable does not have here.",
+        "type": "object",
+        "properties": {
+          "scheduled": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The timetabled time."
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/EstimateActual"
+          },
+          "delay_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Minutes after scheduled. Negative is early."
+          }
+        },
+        "required": [
+          "scheduled",
+          "estimate",
+          "delay_minutes"
         ],
         "additionalProperties": false
       },
@@ -3080,12 +3184,25 @@
           "stale_after_seconds": {
             "type": "integer"
           },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "arriving",
+              "quiet",
+              "behind",
+              "recovering",
+              "stopped",
+              "unknown"
+            ],
+            "description": "Whether it can be relied on now: arriving, or quiet because no trains are due; behind when what arrives was sent a while ago; recovering when it has only just come back; stopped; or unknown when nobody can tell."
+          },
           "freshness": {
             "$ref": "#/components/schemas/Freshness"
           }
         },
         "required": [
           "stale_after_seconds",
+          "condition",
           "freshness"
         ],
         "additionalProperties": false
@@ -3147,7 +3264,7 @@
               "ok",
               "degraded"
             ],
-            "description": "ok only when every feed is fresh."
+            "description": "ok only when every feed is arriving, or quiet because no trains are due."
           },
           "feeds": {
             "type": "object",
@@ -3160,12 +3277,16 @@
               },
               "darwin": {
                 "$ref": "#/components/schemas/Feed"
+              },
+              "vstp": {
+                "$ref": "#/components/schemas/Feed"
               }
             },
             "required": [
               "trust",
               "td",
-              "darwin"
+              "darwin",
+              "vstp"
             ],
             "additionalProperties": false
           },
@@ -3735,13 +3856,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3765,13 +3890,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3795,13 +3924,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3825,13 +3958,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3855,13 +3992,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3882,13 +4023,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3909,13 +4054,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3939,13 +4088,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3966,13 +4119,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -3993,13 +4150,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the database answered."
+          },
+          "live_data": {
+            "$ref": "#/components/schemas/LiveData"
           }
         },
         "required": [
           "type",
           "request",
           "data",
-          "generated_at"
+          "generated_at",
+          "live_data"
         ],
         "additionalProperties": false
       },
@@ -4042,6 +4203,118 @@
           "message"
         ],
         "additionalProperties": false
+      },
+      "LiveDataArriving": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "arriving"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "LiveDataFeed": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "e.g. darwin, trust, td, vstp, 511:CT."
+          },
+          "name": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "stopped",
+              "frozen",
+              "behind",
+              "recovering",
+              "unknown"
+            ],
+            "description": "frozen: the railway keeps sending the same old body."
+          },
+          "last_heard": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "UTC. null when nobody knows."
+          },
+          "affects": {
+            "type": "string",
+            "description": "What it costs an answer, as a sentence."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "condition",
+          "last_heard",
+          "affects"
+        ],
+        "additionalProperties": false
+      },
+      "LiveDataImpaired": {
+        "type": "object",
+        "description": "Some of the live feeds behind the answer can't be relied on.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "impaired"
+          },
+          "feeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveDataFeed"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "feeds"
+        ],
+        "additionalProperties": false
+      },
+      "LiveDataUnknown": {
+        "type": "object",
+        "description": "Nobody could check the feeds.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unknown"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "LiveData": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LiveDataArriving"
+          },
+          {
+            "$ref": "#/components/schemas/LiveDataImpaired"
+          },
+          {
+            "$ref": "#/components/schemas/LiveDataUnknown"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "arriving": "#/components/schemas/LiveDataArriving",
+            "impaired": "#/components/schemas/LiveDataImpaired",
+            "unknown": "#/components/schemas/LiveDataUnknown"
+          }
+        }
       }
     }
   }

@@ -1,10 +1,10 @@
 # Moving from `/api` to `/v1`
 
-`/api` keeps working exactly as it does today until it is removed, which
-will be once its last users have moved. `/v1` is the same data, the same query parameters, the same limits and the
-same costs, with answers shaped for code: one envelope, a `type` on
-everything that can be one of several things, every key always present,
-and proper station names.
+`/api` keeps working until it is removed, which will be once its last users
+have moved. `/v1` is the same data, the same query parameters, the same
+limits and the same costs, with answers shaped for code: one envelope, a
+`type` on everything that can be one of several things, every key always
+present, and proper station names.
 
 The quick version: change `/api/` to `/v1/` in your URLs, then read
 `body.data` instead of `body.results`, and check `body.type` instead of
@@ -14,11 +14,12 @@ The quick version: change `/api/` to `/v1/` in your URLs, then read
 
 | `/api` | `/v1` |
 | --- | --- |
-| `{generated_at, resolved, results, result_count}` | `{type: "ok", request, data, generated_at}` |
+| `{generated_at, resolved, results, result_count}` | `{type: "ok", request, data, generated_at, live_data}` |
 | `results` (always a list) | `data` (a list, or one object for `summary`, `stations` and `status`) |
 | `result_count` | `data.length` |
 | `resolved.station: {name, crs}` / `{name, group, stations}` | `request.station: {query, resolution: {type: "station", crs, name} \| {type: "group", name, stations}}` |
 | `resolved.note` | gone: the shape says it (`progress.type`, `near_misses`) |
+| `live_data: {state, feeds}`, only when a feed can't be relied on or checked | `live_data`, always: `{type: "arriving"}`, `{type: "impaired", feeds}` or `{type: "unknown"}` |
 | an error: `{error: "station ambiguous", candidates, hint}` | `{type: "error", error: {type: "station_ambiguous", parameter, query, candidates, message}}` |
 
 Every `/v1` error has a stable `error.type`; the full list is in the
@@ -52,7 +53,9 @@ is `"forecast"`. A withheld platform no longer carries its number.
 
 **Departures.** `results[i]` → `data[i]`. `arrives` → `destination_arrival`.
 `calling_points[i]` → `{station, time, platform}` (`scheduled`/`expected`
-are `time.scheduled`/`time.estimate`). `late_reason` → `delay_reason`.
+are `time.scheduled`/`time.estimate`). `/api` leaves out the stops that a
+train leaving here won't make; `/v1` lists them too, with a `cancelled`
+estimate. `late_reason` → `delay_reason`.
 `not_for_display` → `advertised` (inverted). `formation_changes[i]` →
 `{type: "divides" | "joins", at}` (the `note` sentence is gone).
 `is_activated` is gone: `train.id` is set once it is.
@@ -66,12 +69,15 @@ become fields of each leg (`from`, `departs`, `departure_platform`, `to`,
 `"ok"` → `"safe"` and `"at risk"` → `"at_risk"`. `arrival_station` is the
 last leg's `to`. `expected_arrives` is `arrives.estimate`.
 
-**Train.** One shape for both cases, told apart by `progress.type`:
+**Train.** One shape for every case, told apart by `progress.type`:
 `not_started` (was "found in the timetable", with `departs`, `arrives` and
-`activated`), `running`, or `finished` (was `is_terminated: true`).
+`activated`), `running`, `finished` (was `is_terminated: true`), or
+`cancelled` (was `cancelled: true`). `cancelled_at`, `cancel_reason`,
+`cancel_planned` → `progress.since`, `reason`, `planned`.
 `last_location`, `last_event`, `last_seen`, `lateness_minutes` →
 `progress.last_report: {location, event, at, delay_minutes, off_route,
-platform}`. `advertised_platform`/`reported_platform`/`platform_conflict`
+platform}`. Off its route, a train's `lateness_minutes` and `delay_minutes`
+are `null`. `advertised_platform`/`reported_platform`/`platform_conflict`
 → `last_report.platform` (Darwin's advertised one when it has one).
 `minutes_since_report` is gone: compare `last_report.at` with
 `generated_at`.
@@ -83,7 +89,8 @@ platform}`. `advertised_platform`/`reported_platform`/`platform_conflict`
 The "closest names" note → `data.near_misses: true`.
 
 **Station activity.** `planned`/`actual`/`lateness_minutes` →
-`time: {scheduled, estimate: {type: "actual", at}, delay_minutes}`.
+`time: {scheduled, estimate: {type: "actual", at}, delay_minutes}`. The
+first and last are `null` for a train off its route, in both.
 `location` → a `Place`.
 
 **Delays.** `lateness_minutes` → `delay_minutes`; `last_location` +
@@ -107,7 +114,8 @@ planned}`; `on_time_pct`, `on_time_definition`, `avg_lateness_min` →
 **Status.** Inside the envelope now. `status` → `health`;
 `feeds.x.state` + `last_stored_seconds_ago` → `feeds.x.freshness:
 {type: "fresh" | "stale", last_stored_seconds_ago} | {type: "silent"} |
-{type: "unknown"}`; `trains_running: null` → `{type: "unknown"}`.
+{type: "unknown"}`; `feeds.x.condition` is the same; `trains_running: null`
+→ `{type: "unknown"}`.
 
 **Positions and the live map** stay under `/api`.
 

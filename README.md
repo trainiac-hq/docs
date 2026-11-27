@@ -40,7 +40,7 @@ Base URL: `https://api.traini.ac`. `GET /v1` lists everything as JSON.
 | --- | --- |
 | The departure board at a station | [`/v1/departures/{station}`](#departures) |
 | Trains from A to B, with changes | [`/v1/journey/{from}/{to}`](#journey) |
-| Where one train is right now | [`/v1/train?headcode=…`](#train) |
+| Where one train is right now, or whether it's cancelled | [`/v1/train?headcode=…`](#train) |
 | A station's code from its name | [`/v1/stations?q=…`](#station-search) |
 | What actually ran at a station in the last 3 hours | [`/v1/stations/{station}/activity`](#station-activity) |
 | The worst delays right now | [`/v1/delays`](#delays) |
@@ -69,8 +69,8 @@ Base URL: `https://api.traini.ac`. `GET /v1` lists everything as JSON.
 
 ```ts
 type Answer<Request, Data> =
-  | { type: "ok"; request: Request; data: Data; generated_at: string } // HTTP 200
-  | { type: "error"; error: ApiError };                                 // HTTP 4xx/5xx
+  | { type: "ok"; request: Request; data: Data; generated_at: string; live_data: LiveData } // HTTP 200
+  | { type: "error"; error: ApiError };                                                      // HTTP 4xx/5xx
 ```
 
 `request` is what we took your arguments to mean, with defaults filled in.
@@ -81,12 +81,30 @@ where you see which.
 "request": {
   "station": { "query": "London", "resolution": { "type": "group", "name": "London Terminals",
     "stations": [ { "crs": "PAD", "name": "London Paddington" }, { "crs": "KGX", "name": "London Kings Cross" }, … ] } },
-  "calling_at": null, "from_time": null, "to_time": null, "limit": 15
+  "calling_at": null, "from_time": null, "to_time": null, "limit": 15, "network": "gb"
 }
 ```
 
 `data` can be an empty list. Empty means "no trains". A station we couldn't
 work out is an error, never an empty list.
+
+`live_data` says whether the feeds behind the answer are arriving. When some
+aren't, it says which, and what that costs you in a sentence you can show.
+
+```ts
+type LiveData =
+  | { type: "arriving" }                         // all of them are
+  | { type: "impaired"; feeds: LiveDataFeed[] }  // these can't be relied on
+  | { type: "unknown" };                         // nobody could check
+
+type LiveDataFeed = {
+  id: string;                 // "darwin", "trust", "td", "vstp", "511:CT"
+  name: string;               // "National Rail forecasts"
+  condition: "stopped" | "frozen" | "behind" | "recovering" | "unknown";
+  last_heard: string | null;  // UTC. null when nobody knows
+  affects: string;            // "Expected times, platforms and delay reasons may be missing or out of date."
+};
+```
 
 ## The building blocks
 
@@ -114,7 +132,8 @@ type Time = {
 
 type Estimate =
   | { type: "actual"; at: string }                                      // it has happened
-  | { type: "forecast"; at: string; source: "darwin" | "live_report" }  // expected then
+  | { type: "forecast"; at: string;                                     // expected then
+      source: "darwin" | "live_report" | "trip_update" }                // trip_update: the Bay Area's
   | { type: "delayed_no_estimate" }                                     // late, nobody can say how late
   | { type: "no_information" }                                          // nothing live yet: not "on time"
   | { type: "cancelled" };                                              // won't happen
@@ -136,6 +155,10 @@ A `forecast` from `darwin` is National Rail's prediction, the best there is
 before a train leaves. One from `live_report` is the delay the train last
 reported, carried forward. A `timetable` platform is planned only, and
 often wrong at big stations.
+
+`cancelled` is about that one time. A train can run and leave out some of
+its stops, so read the `estimate` of each stop you show. To ask about the
+whole train, use [Train](#train).
 
 ## Stations
 
@@ -185,7 +208,10 @@ same shapes, with a few differences:
   was last heard of is `actual`.
 - **Platforms** are the timetable's.
 - **What the Bay Area's feeds don't say is empty:** there's no coach count
-  or formation, and a cancellation's `reason` is `null`.
+  or formation, and a cancellation's `reason` is `null`. A cancelled train's
+  `since` is when the railway last said so.
+- **A train's `origin` and `destination`** are the timetable's, even when it
+  won't call there today.
 - **Journeys** can change between Caltrain and BART (at Millbrae) and
   between BART lines, up to `max_changes`.
 
@@ -210,15 +236,22 @@ Bay Area data is provided by [511.org](https://511.org/open-data).
 
 Late trains stay on the board until their *expected* time passes.
 
+`departs` is `cancelled` when the train won't leave this station, and a
+calling point is `cancelled` when the train won't stop there. Each says so
+for itself. A train that leaves here can still miss its last few stops, and
+its `destination` is then where it now ends. A train that's cancelled here
+can start further along, so it may still make its later stops. Its `origin`
+and `destination` are the timetable's.
+
 ```ts
 type Departure = {
   train: Train;
   service_class: ServiceClass;
-  origin: Place;
-  destination: Place;
+  origin: Place;                         // where it starts today
+  destination: Place;                    // where it ends today
   departs: Time;                         // from the station you asked about
   platform: Platform;
-  calling_points: { station: Place; time: Time; platform: Platform }[];
+  calling_points: { station: Place; time: Time; platform: Platform }[]; // later stops, cancelled ones too
   destination_arrival: string | null;    // booked arrival at its destination
   coaches: number | null;                // from Darwin, when it says
   formation_changes: ({ type: "divides"; at: Place } | { type: "joins"; at: Place })[];
@@ -242,7 +275,7 @@ curl 'https://api.traini.ac/v1/departures/Stroud?limit=1'
   "type": "ok",
   "request": {
     "station": { "query": "Stroud", "resolution": { "type": "station", "crs": "STD", "name": "Stroud" } },
-    "calling_at": null, "from_time": null, "to_time": null, "limit": 1
+    "calling_at": null, "from_time": null, "to_time": null, "limit": 1, "network": "gb"
   },
   "data": [
     {
@@ -271,7 +304,8 @@ curl 'https://api.traini.ac/v1/departures/Stroud?limit=1'
       "advertised": true
     }
   ],
-  "generated_at": "2026-10-05T12:00:00+01:00"
+  "generated_at": "2026-10-05T12:00:00+01:00",
+  "live_data": { "type": "arriving" }
 }
 ```
 
@@ -282,6 +316,10 @@ curl 'https://api.traini.ac/v1/departures/Stroud?limit=1'
 `GET /v1/journey/{from}/{to}`. Today's trains between two stations,
 including ones with changes, in departure order. Connections are checked
 against live running. 5 units, or 2 with `max_changes=0`.
+
+A direct train that won't leave `from`, or won't get to `to`, stays in the
+list, so check both its times for `cancelled`. A journey with changes is
+left out when any of its trains won't make the stops it needs.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
@@ -357,40 +395,54 @@ A journey with changes has `legs` and `connections` instead of `leg`:
 ### Train
 
 `GET /v1/train?headcode=1A23` or `GET /v1/train?train_id=171A23MN16`.
-Where one train is right now. 1 unit.
+Where one train is right now, or when and why it was cancelled. 1 unit.
 
 | Parameter | Meaning |
 | --- | --- |
 | `headcode` | The four-character train number, e.g. `1A23` |
-| `train_id` | The exact id from a departure or journey. Never ambiguous |
+| `train_id` | The exact id from a departure, journey or cancellation. Never ambiguous |
 | `operator`, `origin`, `destination` | Narrow a headcode down |
 | `date` | `YYYY-MM-DD` for a past run. Defaults to the last 12 hours |
-| `network` | `gb` | `gb`, or `bay_area` for [the Bay Area](#the-san-francisco-bay-area) |
+| `network` | `gb` (the default), or `bay_area` for [the Bay Area](#the-san-francisco-bay-area) |
 
 You need `headcode` or `train_id`. Headcodes repeat, so a headcode alone
-can return up to ten trains, most recently seen first.
+can return up to ten trains, most recently seen first. A train that hasn't
+been seen yet, like most cancelled ones, only comes back when no other with
+its headcode has been. To be sure of it, ask for its `train_id`.
 
 ```ts
 type TrainRun = {
   train: Train;
   run_date: string;
-  origin: Place | null;        // null when no timetable matched (some freight)
-  destination: Place | null;
+  origin: Place | null;        // where it starts and ends today
+  destination: Place | null;   // null when no timetable matched (some freight)
   progress:
     | { type: "not_started"; activated: boolean; departs: string; arrives: string | null }
     | { type: "running"; last_report: Report }
-    | { type: "finished"; last_report: Report };
+    | { type: "finished"; last_report: Report }
+    | { type: "cancelled";             // it won't make any of the stops it had left
+        since: string | null;          // when the railway said so. null when only the timetable has
+        reason: string | null;         // in plain English. null when the railway hasn't said why
+        planned: boolean;              // the timetable cancelled it beforehand
+        departs: string | null;        // its booked times. null when no timetable matched
+        arrives: string | null;
+        last_report: Report | null };  // null when it was never seen
 };
 
 type Report = {
   location: Place | null;
   at: string;
   event: "arrival" | "departure";   // a train passing through is reported as a departure
-  delay_minutes: number;
-  off_route: boolean;
+  delay_minutes: number | null;     // null off its route, where nobody says how late it is
+  off_route: boolean;               // it was seen somewhere its timetable doesn't go
   platform: Platform;
 };
 ```
+
+A train that's cut short (`part_way` in [Cancellations](#cancellations))
+isn't `cancelled`. It's `running`, then `finished`, and its `destination` is
+where it now ends. One that will start further along is `not_started`, and
+its `origin` and `departs` are from there.
 
 <details>
 <summary><b>Example</b></summary>
@@ -410,6 +462,45 @@ type Report = {
       "location": { "type": "station", "crs": "GCR", "name": "Gloucester" },
       "at": "2026-10-05T11:55:00+01:00", "event": "departure", "delay_minutes": 3,
       "off_route": false, "platform": { "type": "known", "number": "2", "source": "actual" }
+    }
+  }
+}
+```
+
+A train that's cancelled:
+
+```json
+{
+  "train": { "id": "541S14MJ27", "uid": "G80226", "headcode": "1S14",
+             "operator": { "code": "GR", "name": "LNER" } },
+  "run_date": "2026-11-27",
+  "origin": { "type": "station", "crs": "KGX", "name": "London Kings Cross" },
+  "destination": { "type": "station", "crs": "EDB", "name": "Edinburgh Waverley" },
+  "progress": {
+    "type": "cancelled",
+    "since": "2026-11-27T11:05:42+00:00", "reason": "Animals on the railway", "planned": false,
+    "departs": "2026-11-27T11:30:00+00:00", "arrives": "2026-11-27T15:35:00+00:00",
+    "last_report": null
+  }
+}
+```
+
+A train that was cut short at Eastleigh. It was booked to go on to
+Winchester:
+
+```json
+{
+  "train": { "id": "862B36MG27", "uid": "L80510", "headcode": "2B36",
+             "operator": { "code": "SW", "name": "South Western Railway" } },
+  "run_date": "2026-11-27",
+  "origin": { "type": "station", "crs": "BMH", "name": "Bournemouth" },
+  "destination": { "type": "station", "crs": "ESL", "name": "Eastleigh" },
+  "progress": {
+    "type": "finished",
+    "last_report": {
+      "location": { "type": "station", "crs": "ESL", "name": "Eastleigh" },
+      "at": "2026-11-27T11:39:00+00:00", "event": "arrival", "delay_minutes": 33,
+      "off_route": false, "platform": { "type": "known", "number": "1", "source": "forecast" }
     }
   }
 }
@@ -472,16 +563,67 @@ type Movement = {
   train: { id: string; headcode: string };
   location: Place;
   event: "arrival" | "departure";
-  time: Time;            // estimate is always { type: "actual" }
+  time: MovementTime;
   platform: Platform;
-  off_route: boolean;
+  off_route: boolean;             // it was seen somewhere its timetable doesn't go
+};
+
+type MovementTime = {
+  scheduled: string | null;       // null for a train off its route: it wasn't due here
+  estimate: { type: "actual"; at: string };
+  delay_minutes: number | null;   // null then too. Negative is early
 };
 ```
+
+<details>
+<summary><b>Example</b></summary>
+
+<br>
+
+```sh
+curl 'https://api.traini.ac/v1/stations/KGX/activity'
+```
+
+```json
+"data": [
+  …
+  {
+    "train": { "id": "541D81MI27", "headcode": "1D81" },
+    "location": { "type": "station", "crs": "KGX", "name": "London Kings Cross" },
+    "event": "departure",
+    "time": {
+      "scheduled": "2026-11-27T11:17:00+00:00",
+      "estimate": { "type": "actual", "at": "2026-11-27T11:28:00+00:00" },
+      "delay_minutes": 11
+    },
+    "platform": { "type": "known", "number": "5", "source": "actual" },
+    "off_route": false
+  },
+  {
+    "train": { "id": "532F23MG27", "headcode": "2F23" },
+    "location": { "type": "station", "crs": "KGX", "name": "London Kings Cross" },
+    "event": "arrival",
+    "time": {
+      "scheduled": null,
+      "estimate": { "type": "actual", "at": "2026-11-27T11:25:00+00:00" },
+      "delay_minutes": null
+    },
+    "platform": { "type": "unknown" },
+    "off_route": true
+  },
+  …
+]
+```
+
+2F23 was off its route: its timetable doesn't go to King's Cross.
+
+</details>
 
 ### Delays
 
 `GET /v1/delays?min_minutes=10&limit=15&passenger_only=true`. The most
-delayed trains running right now, worst first. 1 unit.
+delayed trains running right now, worst first. 1 unit. A train that was last
+seen off its route isn't listed, because nobody says how late it is.
 
 Add `network=bay_area` for [the Bay Area](#the-san-francisco-bay-area).
 
@@ -502,20 +644,24 @@ type DelayedTrain = {
 `GET /v1/cancellations?limit=15&passenger_only=false`. Today's
 cancellations, newest first, with the reason in plain English. 1 unit.
 
+They're the ones Network Rail has reported, without any taken back since.
+[Train](#train) and [Departures](#departures) also know when it's National
+Rail or the timetable that cancels a train.
+
 Add `network=bay_area` for [the Bay Area](#the-san-francisco-bay-area).
 
 ```ts
 type Cancellation = {
   train: Train;
   service_class: ServiceClass;
-  origin: Place | null;          // null when it was cancelled before we knew its timetable
+  origin: Place | null;          // as booked. null when it was cancelled before we knew its timetable
   destination: Place | null;
   cancelled:
     | { type: "before_departure"; at: Place }   // never left its origin
     | { type: "part_way"; at: Place }           // ran, then cancelled from here on
     | { type: "not_needed"; at: Place }         // an "on call" train that wasn't called on
     | { type: "off_booked_path"; at: Place };   // cancelled while off its booked route
-  reason: { code: string; description: string; category: string; planned: boolean };
+  reason: { code: string; description: string; category: string; planned: boolean } | null;
   reported_at: string;
   keyed_at: string;   // when it went into the system: hours earlier for a planned one
 };
@@ -567,25 +713,36 @@ Add `network=bay_area` for [the Bay Area](#the-san-francisco-bay-area).
 }
 ```
 
+`cancelled.total` counts trains that won't run at all, so not those cut
+short. `cancelled.planned` is how many of them the timetable withdrew
+beforehand.
+
 `on_time_percent` counts to the minute, so it looks much worse than the
 official figures, which allow 5 or 10 minutes.
 
 ### Status
 
-`GET /v1/status`. Whether the API is answering, how fresh each feed is, and
-how many trains are running. Answered from a snapshot at most 15 seconds
-old: 1 unit, never waits for the database.
+`GET /v1/status`. Whether the API is answering, whether each feed is
+arriving, and how many trains are running. Answered from a snapshot at most
+15 seconds old: 1 unit, never waits for the database.
 
 ```ts
 type Status = {
-  health: "ok" | "degraded";   // ok only when every feed is fresh
-  feeds: { trust: Feed; td: Feed; darwin: Feed };
+  health: "ok" | "degraded";   // ok only when every feed is arriving or quiet
+  feeds: { trust: Feed; td: Feed; darwin: Feed; vstp: Feed };
   trains_running: { type: "counted"; count: number } | { type: "unknown" };
   measured_at: string;
 };
 type Feed = {
   stale_after_seconds: number;
-  freshness:
+  condition:                 // whether it can be relied on
+    | "arriving"
+    | "quiet"                // silent because no trains are due
+    | "behind"               // what arrives was sent a while ago
+    | "recovering"           // it has only just come back
+    | "stopped"
+    | "unknown";             // nobody can tell
+  freshness:                 // how old its newest data is
     | { type: "fresh"; last_stored_seconds_ago: number }
     | { type: "stale"; last_stored_seconds_ago: number }
     | { type: "silent" }     // nothing for hours
@@ -834,9 +991,13 @@ IP, user agent) to keep the usage dashboards honest. Nothing else is kept.
 
 The same endpoints were first served under `/api`, in the MCP tools' own
 JSON (`{generated_at, resolved, results, result_count}`). That is legacy:
-it still works, unchanged, but it will be removed once its last users have
-moved to `/v1`. Don't build anything new on it. [MIGRATING.md](MIGRATING.md)
-maps every old field to its `/v1` home.
+it still works, but it will be removed once its last users have moved to
+`/v1`. Don't build anything new on it. [MIGRATING.md](MIGRATING.md) maps
+every old field to its `/v1` home.
+
+Its trains, like the MCP tools', say whether they're `cancelled`, with
+`cancelled_at`, `cancel_reason` and `cancel_planned`. For a train off its
+route, `planned` and `lateness_minutes` are `null`.
 
 ## Where the data comes from
 

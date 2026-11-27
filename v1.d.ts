@@ -295,8 +295,8 @@ export type Report = {
 	at: string;
 	/** TRUST reports a pass as a departure. */
 	event: "arrival" | "departure";
-	/** Negative is early. */
-	delay_minutes: number;
+	/** Negative is early. null off its route, where TRUST gives none. */
+	delay_minutes: number | null;
 	/** Reported somewhere its schedule does not go. */
 	off_route: boolean;
 	platform: Platform;
@@ -318,16 +318,39 @@ export type ProgressRunning = {
 	last_report: Report;
 };
 
+/**
+ * It will make none of the calls it had left. A train cancelled from somewhere on is not this until then: it runs, and its destination is where it now ends.
+ */
+export type ProgressCancelled = {
+	type: "cancelled";
+	/** When the railway said so. null when only the timetable has. */
+	since: string | null;
+	/** Why, in plain English. null when the railway has not said. */
+	reason: string | null;
+	/**
+	 * The timetable cancelled it beforehand, rather than something going wrong on the day.
+	 */
+	planned: boolean;
+	/**
+	 * Booked departure from its origin. null when no schedule matched the run.
+	 */
+	departs: string | null;
+	/** Booked arrival at its destination. */
+	arrives: string | null;
+	/** null when it was never reported. */
+	last_report: Report | null;
+};
+
 /** Arrived at its destination. */
 export type ProgressFinished = {
 	type: "finished";
 	last_report: Report;
 };
 
-export type Progress = ProgressNotStarted | ProgressRunning | ProgressFinished;
+export type Progress = ProgressNotStarted | ProgressRunning | ProgressFinished | ProgressCancelled;
 
 /**
- * One run of a train. origin and destination are null when no schedule matched the run.
+ * One run of a train. origin and destination are where it starts and ends today, and null when no schedule matched the run.
  */
 export type TrainRun = {
 	train: Train;
@@ -448,9 +471,21 @@ export type Movement = {
 	train: TrainRef;
 	location: Place;
 	event: "arrival" | "departure";
-	time: Time;
+	time: MovementTime;
 	platform: Platform;
+	/** Reported somewhere its schedule does not go. */
 	off_route: boolean;
+};
+
+/**
+ * When a movement was timetabled and when it happened. scheduled and delay_minutes are null for a train off its route, which the timetable does not have here.
+ */
+export type MovementTime = {
+	/** The timetabled time. */
+	scheduled: string | null;
+	estimate: EstimateActual;
+	/** Minutes after scheduled. Negative is early. */
+	delay_minutes: number | null;
 };
 
 export type ActivityRequest = {
@@ -549,6 +584,10 @@ export type Freshness = FreshnessFresh | FreshnessStale | FreshnessSilent | Fres
 
 export type Feed = {
 	stale_after_seconds: number;
+	/**
+	 * Whether it can be relied on now: arriving, or quiet because no trains are due; behind when what arrives was sent a while ago; recovering when it has only just come back; stopped; or unknown when nobody can tell.
+	 */
+	condition: "arriving" | "quiet" | "behind" | "recovering" | "stopped" | "unknown";
 	freshness: Freshness;
 };
 
@@ -565,12 +604,15 @@ export type TrainsRunningUnknown = {
 export type TrainsRunning = TrainsRunningCounted | TrainsRunningUnknown;
 
 export type Status = {
-	/** ok only when every feed is fresh. */
+	/**
+	 * ok only when every feed is arriving, or quiet because no trains are due.
+	 */
 	health: "ok" | "degraded";
 	feeds: {
 		trust: Feed;
 		td: Feed;
 		darwin: Feed;
+		vstp: Feed;
 	};
 	trains_running: TrainsRunning;
 	/** ISO 8601 with the railway's offset, e.g. 2026-10-05T14:26:00+01:00. */
@@ -734,6 +776,7 @@ export type DeparturesResponse = {
 	data: Departure[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type JourneyResponse = {
@@ -742,6 +785,7 @@ export type JourneyResponse = {
 	data: Journey[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type TrainResponse = {
@@ -750,6 +794,7 @@ export type TrainResponse = {
 	data: TrainRun[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type DelaysResponse = {
@@ -758,6 +803,7 @@ export type DelaysResponse = {
 	data: DelayedTrain[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type CancellationsResponse = {
@@ -766,6 +812,7 @@ export type CancellationsResponse = {
 	data: Cancellation[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type SummaryResponse = {
@@ -774,6 +821,7 @@ export type SummaryResponse = {
 	data: Summary;
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type StationsResponse = {
@@ -782,6 +830,7 @@ export type StationsResponse = {
 	data: StationSearch;
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type ActivityResponse = {
@@ -790,6 +839,7 @@ export type ActivityResponse = {
 	data: Movement[];
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type StatusResponse = {
@@ -798,6 +848,7 @@ export type StatusResponse = {
 	data: Status;
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type IndexResponse = {
@@ -806,6 +857,7 @@ export type IndexResponse = {
 	data: Index;
 	/** When the database answered. */
 	generated_at: string;
+	live_data: LiveData;
 };
 
 export type SummaryRequest = {
@@ -820,6 +872,35 @@ export type ErrorNetworkUnavailable = {
 	/** For a person reading a log. Branch on type, never on this. */
 	message: string;
 };
+
+export type LiveDataArriving = {
+	type: "arriving";
+};
+
+export type LiveDataFeed = {
+	/** e.g. darwin, trust, td, vstp, 511:CT. */
+	id: string;
+	name: string;
+	/** frozen: the railway keeps sending the same old body. */
+	condition: "stopped" | "frozen" | "behind" | "recovering" | "unknown";
+	/** UTC. null when nobody knows. */
+	last_heard: string | null;
+	/** What it costs an answer, as a sentence. */
+	affects: string;
+};
+
+/** Some of the live feeds behind the answer can't be relied on. */
+export type LiveDataImpaired = {
+	type: "impaired";
+	feeds: LiveDataFeed[];
+};
+
+/** Nobody could check the feeds. */
+export type LiveDataUnknown = {
+	type: "unknown";
+};
+
+export type LiveData = LiveDataArriving | LiveDataImpaired | LiveDataUnknown;
 
 /** What a 200 from each path carries. Every other status is an `ErrorResponse`. */
 export type Responses = {
