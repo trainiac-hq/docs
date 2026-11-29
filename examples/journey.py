@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plan a journey and flag connections that live running has put at risk.
 
-    python3 examples/journey.py PAD "Cam & Dursley"
+    python3 examples/journey.py MYB "Haddenham & Thame Parkway"
     python3 examples/journey.py KGX CBG --from 17:00 --max-changes 0
 
 Standard library only.

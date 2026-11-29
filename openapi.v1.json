@@ -96,7 +96,7 @@
       "get": {
         "operationId": "departures",
         "summary": "Live departure board.",
-        "description": "Late runners stay listed until their expected departure passes.",
+        "description": "Late runners stay listed until their expected departure passes. Trains that only set down here aren't listed, nor those that only the timetable has cancelled.",
         "x-request-units": 3,
         "parameters": [
           {
@@ -131,7 +131,7 @@
             "name": "to_time",
             "in": "query",
             "required": false,
-            "description": "HH:MM or HHMM, the railway's local time. Default end of day.",
+            "description": "HH:MM or HHMM, the railway's local time. Default a day ahead.",
             "schema": {
               "type": "string"
             }
@@ -140,7 +140,7 @@
             "name": "calling_at",
             "in": "query",
             "required": false,
-            "description": "Only services calling here later. A CRS code (PAD), a name (London Paddington, percent-encoded) or a group (London).",
+            "description": "Only services that set down here later. A CRS code (PAD), a name (London Paddington, percent-encoded) or a group (London).",
             "schema": {
               "type": "string"
             }
@@ -272,7 +272,7 @@
             "name": "max_changes",
             "in": "query",
             "required": false,
-            "description": "0 for direct only. Default 1.",
+            "description": "0 for direct only, up to 8. Default 1.",
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -303,7 +303,7 @@
             "name": "to_time",
             "in": "query",
             "required": false,
-            "description": "HH:MM or HHMM, the railway's local time. Default end of day.",
+            "description": "HH:MM or HHMM, the railway's local time. Default a day ahead.",
             "schema": {
               "type": "string"
             }
@@ -451,7 +451,7 @@
             "name": "date",
             "in": "query",
             "required": false,
-            "description": "Run date, YYYY-MM-DD. Default the last 12 hours.",
+            "description": "Run date, YYYY-MM-DD. Default the last 12 hours, and the next 12 for a train nobody has reported.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -671,6 +671,7 @@
       "get": {
         "operationId": "cancellations",
         "summary": "Today's cancellations, most recent first.",
+        "description": "Today's trains that are cancelled, in full or part way, with a row for each. Great Britain's are cancelled by TRUST, Darwin or VSTP: a train that only the timetable has cancelled isn't among them, and yesterday's are if they were cancelled since midnight.",
         "x-request-units": 1,
         "parameters": [
           {
@@ -1325,7 +1326,7 @@
               "live_report",
               "trip_update"
             ],
-            "description": "darwin: National Rail's forecast. live_report: the last TRUST report's lateness carried forward. trip_update: the Bay Area railway's GTFS Realtime trip update."
+            "description": "darwin: National Rail's forecast. live_report: how late the train was when it was last reported, carried forward. trip_update: the Bay Area railway's GTFS Realtime trip update."
           }
         },
         "required": [
@@ -1364,7 +1365,7 @@
         "additionalProperties": false
       },
       "EstimateCancelled": {
-        "description": "The service is cancelled, so this will not happen.",
+        "description": "This will not happen: the train is cancelled, or leaves this call out.",
         "type": "object",
         "properties": {
           "type": {
@@ -1463,7 +1464,7 @@
         "additionalProperties": false
       },
       "PlatformWithheld": {
-        "description": "Darwin asks that the platform not be shown yet.",
+        "description": "Darwin asked that the platform not be shown, and hasn't since given one that can be. Some stations withhold theirs hours ahead and take them away again until the train is nearly due: those are withheld all along.",
         "type": "object",
         "properties": {
           "type": {
@@ -1651,7 +1652,7 @@
         "additionalProperties": false
       },
       "CallingPoint": {
-        "description": "A stop after this station. The time is the arrival where the stop has a public arrival, else the departure.",
+        "description": "A stop after this station, where passengers can get off. The time is the arrival.",
         "type": "object",
         "properties": {
           "station": {
@@ -1764,6 +1765,13 @@
           "destination": {
             "$ref": "#/components/schemas/Place"
           },
+          "via": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "description": "Which way round it goes, when it starts and ends at the station you asked about: one stop, or two where one doesn't tell it from another way round. Empty for any other train."
+          },
           "departs": {
             "$ref": "#/components/schemas/Time"
           },
@@ -1824,6 +1832,7 @@
           "service_class",
           "origin",
           "destination",
+          "via",
           "departs",
           "platform",
           "calling_points",
@@ -2116,7 +2125,7 @@
         "additionalProperties": false
       },
       "Report": {
-        "description": "A TRUST movement report. location is null when the report's location is not in our location data.",
+        "description": "The last report of a train: TRUST's or Darwin's, or a Bay Area trip update's. location is null when it is not in our location data.",
         "type": "object",
         "properties": {
           "location": {
@@ -2140,7 +2149,7 @@
               "arrival",
               "departure"
             ],
-            "description": "TRUST reports a pass as a departure."
+            "description": "A pass is reported as a departure."
           },
           "delay_minutes": {
             "type": [
@@ -2168,7 +2177,7 @@
         "additionalProperties": false
       },
       "ProgressNotStarted": {
-        "description": "In today's timetable, with no movement reports yet.",
+        "description": "In the timetable, and nobody has reported it yet.",
         "type": "object",
         "properties": {
           "type": {
@@ -2202,6 +2211,7 @@
         "additionalProperties": false
       },
       "ProgressRunning": {
+        "description": "On its way, by all that anyone has said.",
         "type": "object",
         "properties": {
           "type": {
@@ -2285,12 +2295,30 @@
         "additionalProperties": false
       },
       "ProgressFinished": {
-        "description": "Arrived at its destination.",
+        "description": "It has got to where it ends, or TRUST says it's over.",
         "type": "object",
         "properties": {
           "type": {
             "type": "string",
             "const": "finished"
+          },
+          "last_report": {
+            "$ref": "#/components/schemas/Report"
+          }
+        },
+        "required": [
+          "type",
+          "last_report"
+        ],
+        "additionalProperties": false
+      },
+      "ProgressUnknown": {
+        "description": "Nobody can say whether it's still running: it should have been reported again by now and hasn't been. Off its route that's after 15 minutes, and on it 30 minutes after it was due in where it ends (60 minutes after its last report, where no schedule matched the run).",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "unknown"
           },
           "last_report": {
             "$ref": "#/components/schemas/Report"
@@ -2315,6 +2343,9 @@
           },
           {
             "$ref": "#/components/schemas/ProgressCancelled"
+          },
+          {
+            "$ref": "#/components/schemas/ProgressUnknown"
           }
         ],
         "discriminator": {
@@ -2323,7 +2354,8 @@
             "not_started": "#/components/schemas/ProgressNotStarted",
             "running": "#/components/schemas/ProgressRunning",
             "finished": "#/components/schemas/ProgressFinished",
-            "cancelled": "#/components/schemas/ProgressCancelled"
+            "cancelled": "#/components/schemas/ProgressCancelled",
+            "unknown": "#/components/schemas/ProgressUnknown"
           }
         }
       },
@@ -2541,13 +2573,14 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Delay Attribution code, e.g. TG."
+            "description": "TRUST's Delay Attribution code, e.g. TG, or Darwin's number, e.g. 525, for a train that TRUST hasn't cancelled."
           },
           "description": {
             "type": "string"
           },
           "category": {
-            "type": "string"
+            "type": "string",
+            "description": "Unknown for Darwin's numbers, and for a code we don't know."
           },
           "planned": {
             "type": "boolean",
@@ -2563,7 +2596,7 @@
         "additionalProperties": false
       },
       "CancelledBeforeDeparture": {
-        "description": "Cancelled at its origin, before it started (TRUST: AT ORIGIN).",
+        "description": "It makes none of its calls (TRUST: AT ORIGIN).",
         "type": "object",
         "properties": {
           "type": {
@@ -2581,7 +2614,7 @@
         "additionalProperties": false
       },
       "CancelledPartWay": {
-        "description": "Started, and was cancelled from here on (TRUST: EN ROUTE).",
+        "description": "It ends here, short of its destination (TRUST: EN ROUTE).",
         "type": "object",
         "properties": {
           "type": {
@@ -2635,7 +2668,7 @@
         "additionalProperties": false
       },
       "CancellationKind": {
-        "description": "Where in its run the train was cancelled, and where that was.",
+        "description": "How the train is cancelled. at is where it was to start, or where it now ends.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/CancelledBeforeDeparture"
@@ -2661,7 +2694,7 @@
         }
       },
       "Cancellation": {
-        "description": "origin, destination, train.uid and train.operator are null when TRUST cancelled a train before activating it, so its schedule is unknown; service_class is then unknown.",
+        "description": "A train that won't get to its destination. origin and destination are as booked, and null when we have no name for the place.",
         "type": "object",
         "properties": {
           "train": {
@@ -2702,17 +2735,17 @@
                 "type": "null"
               }
             ],
-            "description": "null where the railway gives no reason: a Bay Area trip update cancels a train and says nothing of why."
+            "description": "null when nobody says why: a Bay Area trip update never does."
           },
           "reported_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When we received it."
+            "description": "When the railway said so. The newest is first."
           },
           "keyed_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When it was entered into TRUST. Can be hours before, for a cancellation planned ahead."
+            "description": "When it was entered into TRUST: hours before, for a cancellation planned ahead, or after, when Darwin said so first. The same as reported_at if it wasn't."
           }
         },
         "required": [
@@ -3011,13 +3044,14 @@
           },
           "scheduled": {
             "type": "integer",
-            "description": "Runs in today's timetable."
+            "description": "Runs in today's timetable. One that only the timetable has cancelled isn't counted, here or in cancelled."
           },
           "started": {
             "type": "integer",
             "description": "Of those, activated so far."
           },
           "running_now": {
+            "description": "Trains reported in the last window_minutes, at a call or passing somewhere, that haven't got to their last call.",
             "type": "object",
             "properties": {
               "count": {
@@ -3037,11 +3071,12 @@
             "type": "object",
             "properties": {
               "total": {
-                "type": "integer"
+                "type": "integer",
+                "description": "Trains that make none of their calls."
               },
               "planned": {
                 "type": "integer",
-                "description": "Withdrawn by the timetable itself."
+                "description": "Of those, the ones that the timetable has cancelled too."
               }
             },
             "required": [
@@ -4232,11 +4267,12 @@
             "enum": [
               "stopped",
               "frozen",
+              "unmatched",
               "behind",
               "recovering",
               "unknown"
             ],
-            "description": "frozen: the railway keeps sending the same old body."
+            "description": "frozen: the railway keeps sending the same old body. unmatched: what it sends is of trains we don't know."
           },
           "last_heard": {
             "type": [

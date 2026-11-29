@@ -58,7 +58,7 @@ export type EstimateForecast = {
 	/** ISO 8601 with the railway's offset, e.g. 2026-10-05T14:26:00+01:00. */
 	at: string;
 	/**
-	 * darwin: National Rail's forecast. live_report: the last TRUST report's lateness carried forward. trip_update: the Bay Area railway's GTFS Realtime trip update.
+	 * darwin: National Rail's forecast. live_report: how late the train was when it was last reported, carried forward. trip_update: the Bay Area railway's GTFS Realtime trip update.
 	 */
 	source: "darwin" | "live_report" | "trip_update";
 };
@@ -73,7 +73,9 @@ export type EstimateNoInformation = {
 	type: "no_information";
 };
 
-/** The service is cancelled, so this will not happen. */
+/**
+ * This will not happen: the train is cancelled, or leaves this call out.
+ */
 export type EstimateCancelled = {
 	type: "cancelled";
 };
@@ -102,7 +104,9 @@ export type PlatformKnown = {
 	source: "actual" | "forecast" | "timetable";
 };
 
-/** Darwin asks that the platform not be shown yet. */
+/**
+ * Darwin asked that the platform not be shown, and hasn't since given one that can be. Some stations withhold theirs hours ahead and take them away again until the train is nearly due: those are withheld all along.
+ */
 export type PlatformWithheld = {
 	type: "withheld";
 };
@@ -160,7 +164,7 @@ export type StationArgument = {
 };
 
 /**
- * A stop after this station. The time is the arrival where the stop has a public arrival, else the departure.
+ * A stop after this station, where passengers can get off. The time is the arrival.
  */
 export type CallingPoint = {
 	station: Place;
@@ -196,6 +200,10 @@ export type Departure = {
 	service_class: ServiceClass;
 	origin: Place;
 	destination: Place;
+	/**
+	 * Which way round it goes, when it starts and ends at the station you asked about: one stop, or two where one doesn't tell it from another way round. Empty for any other train.
+	 */
+	via: Place[];
 	departs: Time;
 	platform: Platform;
 	calling_points: CallingPoint[];
@@ -287,13 +295,13 @@ export type JourneyRequest = {
 };
 
 /**
- * A TRUST movement report. location is null when the report's location is not in our location data.
+ * The last report of a train: TRUST's or Darwin's, or a Bay Area trip update's. location is null when it is not in our location data.
  */
 export type Report = {
 	location: Place | null;
 	/** ISO 8601 with the railway's offset, e.g. 2026-10-05T14:26:00+01:00. */
 	at: string;
-	/** TRUST reports a pass as a departure. */
+	/** A pass is reported as a departure. */
 	event: "arrival" | "departure";
 	/** Negative is early. null off its route, where TRUST gives none. */
 	delay_minutes: number | null;
@@ -302,7 +310,7 @@ export type Report = {
 	platform: Platform;
 };
 
-/** In today's timetable, with no movement reports yet. */
+/** In the timetable, and nobody has reported it yet. */
 export type ProgressNotStarted = {
 	type: "not_started";
 	/** TRUST has activated it: it is expected to run. */
@@ -313,6 +321,7 @@ export type ProgressNotStarted = {
 	arrives: string | null;
 };
 
+/** On its way, by all that anyone has said. */
 export type ProgressRunning = {
 	type: "running";
 	last_report: Report;
@@ -341,13 +350,21 @@ export type ProgressCancelled = {
 	last_report: Report | null;
 };
 
-/** Arrived at its destination. */
+/** It has got to where it ends, or TRUST says it's over. */
 export type ProgressFinished = {
 	type: "finished";
 	last_report: Report;
 };
 
-export type Progress = ProgressNotStarted | ProgressRunning | ProgressFinished | ProgressCancelled;
+/**
+ * Nobody can say whether it's still running: it should have been reported again by now and hasn't been. Off its route that's after 15 minutes, and on it 30 minutes after it was due in where it ends (60 minutes after its last report, where no schedule matched the run).
+ */
+export type ProgressUnknown = {
+	type: "unknown";
+	last_report: Report;
+};
+
+export type Progress = ProgressNotStarted | ProgressRunning | ProgressFinished | ProgressCancelled | ProgressUnknown;
 
 /**
  * One run of a train. origin and destination are where it starts and ends today, and null when no schedule matched the run.
@@ -397,9 +414,12 @@ export type DelaysRequest = {
 };
 
 export type CancellationReason = {
-	/** Delay Attribution code, e.g. TG. */
+	/**
+	 * TRUST's Delay Attribution code, e.g. TG, or Darwin's number, e.g. 525, for a train that TRUST hasn't cancelled.
+	 */
 	code: string;
 	description: string;
+	/** Unknown for Darwin's numbers, and for a code we don't know. */
 	category: string;
 	/**
 	 * A planned reduction (engineering work and the like) rather than something going wrong.
@@ -407,13 +427,13 @@ export type CancellationReason = {
 	planned: boolean;
 };
 
-/** Cancelled at its origin, before it started (TRUST: AT ORIGIN). */
+/** It makes none of its calls (TRUST: AT ORIGIN). */
 export type CancelledBeforeDeparture = {
 	type: "before_departure";
 	at: Place;
 };
 
-/** Started, and was cancelled from here on (TRUST: EN ROUTE). */
+/** It ends here, short of its destination (TRUST: EN ROUTE). */
 export type CancelledPartWay = {
 	type: "part_way";
 	at: Place;
@@ -435,11 +455,13 @@ export type CancelledOffBookedPath = {
 	at: Place;
 };
 
-/** Where in its run the train was cancelled, and where that was. */
+/**
+ * How the train is cancelled. at is where it was to start, or where it now ends.
+ */
 export type CancellationKind = CancelledBeforeDeparture | CancelledPartWay | CancelledNotNeeded | CancelledOffBookedPath;
 
 /**
- * origin, destination, train.uid and train.operator are null when TRUST cancelled a train before activating it, so its schedule is unknown; service_class is then unknown.
+ * A train that won't get to its destination. origin and destination are as booked, and null when we have no name for the place.
  */
 export type Cancellation = {
 	train: Train;
@@ -447,14 +469,12 @@ export type Cancellation = {
 	origin: Place | null;
 	destination: Place | null;
 	cancelled: CancellationKind;
-	/**
-	 * null where the railway gives no reason: a Bay Area trip update cancels a train and says nothing of why.
-	 */
+	/** null when nobody says why: a Bay Area trip update never does. */
 	reason: CancellationReason | null;
-	/** When we received it. */
+	/** When the railway said so. The newest is first. */
 	reported_at: string;
 	/**
-	 * When it was entered into TRUST. Can be hours before, for a cancellation planned ahead.
+	 * When it was entered into TRUST: hours before, for a cancellation planned ahead, or after, when Darwin said so first. The same as reported_at if it wasn't.
 	 */
 	keyed_at: string;
 };
@@ -537,17 +557,23 @@ export type StationsRequest = {
 
 export type Summary = {
 	service_date: string;
-	/** Runs in today's timetable. */
+	/**
+	 * Runs in today's timetable. One that only the timetable has cancelled isn't counted, here or in cancelled.
+	 */
 	scheduled: number;
 	/** Of those, activated so far. */
 	started: number;
+	/**
+	 * Trains reported in the last window_minutes, at a call or passing somewhere, that haven't got to their last call.
+	 */
 	running_now: {
 		count: number;
 		window_minutes: number;
 	};
 	cancelled: {
+		/** Trains that make none of their calls. */
 		total: number;
-		/** Withdrawn by the timetable itself. */
+		/** Of those, the ones that the timetable has cancelled too. */
 		planned: number;
 	};
 	punctuality: {
@@ -881,8 +907,10 @@ export type LiveDataFeed = {
 	/** e.g. darwin, trust, td, vstp, 511:CT. */
 	id: string;
 	name: string;
-	/** frozen: the railway keeps sending the same old body. */
-	condition: "stopped" | "frozen" | "behind" | "recovering" | "unknown";
+	/**
+	 * frozen: the railway keeps sending the same old body. unmatched: what it sends is of trains we don't know.
+	 */
+	condition: "stopped" | "frozen" | "unmatched" | "behind" | "recovering" | "unknown";
 	/** UTC. null when nobody knows. */
 	last_heard: string | null;
 	/** What it costs an answer, as a sentence. */

@@ -2,7 +2,7 @@
 # The next train from A to B, with its platform and status.
 #
 #   ./next-train.sh PAD RDG
-#   ./next-train.sh "London Paddington" "Cam & Dursley"
+#   ./next-train.sh "London Marylebone" "Haddenham & Thame Parkway"
 #
 # Needs curl and jq.
 set -euo pipefail

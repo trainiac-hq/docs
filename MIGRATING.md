@@ -71,9 +71,10 @@ last leg's `to`. `expected_arrives` is `arrives.estimate`.
 
 **Train.** One shape for every case, told apart by `progress.type`:
 `not_started` (was "found in the timetable", with `departs`, `arrives` and
-`activated`), `running`, `finished` (was `is_terminated: true`), or
-`cancelled` (was `cancelled: true`). `cancelled_at`, `cancel_reason`,
-`cancel_planned` → `progress.since`, `reason`, `planned`.
+`activated`), `running`, `finished` (was `is_terminated: true`), `unknown`
+(was `is_terminated: null`), or `cancelled` (was `cancelled: true`).
+`cancelled_at`, `cancel_reason`, `cancel_planned` → `progress.since`,
+`reason`, `planned`.
 `last_location`, `last_event`, `last_seen`, `lateness_minutes` →
 `progress.last_report: {location, event, at, delay_minutes, off_route,
 platform}`. Off its route, a train's `lateness_minutes` and `delay_minutes`
@@ -101,8 +102,9 @@ first and last are `null` for a train off its route, in both.
 `before_departure`, `EN ROUTE` → `part_way`, `ON CALL` → `not_needed`,
 `OUT OF PLAN` → `off_booked_path`, with `location` as `cancelled.at`.
 `canx_reason_code`, `reason`, `reason_category`, `planned` →
-`reason: {code, description, category, planned}`. `input_at` → `keyed_at`.
-`passenger_only` works the same.
+`reason: {code, description, category, planned}`, or `null` when they are.
+`train_id` → `train.id`, and both are `null` until the train is activated.
+`input_at` → `keyed_at`. `passenger_only` works the same.
 
 **Summary.** No longer a one-row list: `data` is the object.
 `running_now` + `running_window_min` → `running_now: {count,
