@@ -965,7 +965,8 @@ server at `https://api.traini.ac/mcp`, so assistants like Claude can answer
   ```
 
 - **Any other MCP client**: add a remote server over Streamable HTTP at the
-  same URL. There's no key and no sign-in.
+  same URL. There's no key, and only the tools for
+  [your own trips](https://traini.ac/connected-apps) need you to sign in.
 
 ## Terms of use
 
@@ -1020,8 +1021,14 @@ Every answer tells you where you stand, in headers a browser can read too:
 
 Please honour `Retry-After`, cache what you can (a departure board doesn't
 change faster than every 30 seconds or so), and send a `User-Agent` that
-says who you are. Requests are logged (endpoint, timing, status, forwarded
-IP, user agent) to keep the usage dashboards honest. Nothing else is kept.
+says who you are.
+
+We log each request's time, method, route, path, query, IP address, user agent,
+status and duration. An MCP request has no route, path or query: we log its
+method, its tool, the client's name and version, and the session, and never the
+tool's arguments. We use the logs to keep the API working and stop abuse, and
+count them to see how much it's used. We keep them with no time limit. The
+[privacy policy](https://traini.ac/privacy) says the rest.
 
 ## Legacy: `/api`
 
