@@ -259,6 +259,15 @@
             }
           },
           {
+            "name": "via",
+            "in": "query",
+            "required": false,
+            "description": "Only journeys by way of this station: a train calls there, whether you change or stay on it. A CRS code (PAD), a name (London Paddington, percent-encoded) or a group (London).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -272,7 +281,7 @@
             "name": "max_changes",
             "in": "query",
             "required": false,
-            "description": "0 for direct only, up to 8. Default 1.",
+            "description": "0 for direct only, up to 8. Default 1, or 4 with via. A change at the via counts too.",
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -2078,6 +2087,16 @@
           "to": {
             "$ref": "#/components/schemas/StationArgument"
           },
+          "via": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StationArgument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "limit": {
             "type": "integer"
           },
@@ -2115,6 +2134,7 @@
         "required": [
           "from",
           "to",
+          "via",
           "limit",
           "max_changes",
           "min_interchange_min",
@@ -3418,7 +3438,7 @@
           },
           "parameter": {
             "type": "string",
-            "description": "station, from, to or calling_at."
+            "description": "station, from, to, via or calling_at."
           },
           "query": {
             "type": "string"

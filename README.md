@@ -162,7 +162,7 @@ whole train, use [Train](#train).
 
 ## Stations
 
-Anywhere you give a station (in a path, or as `calling_at`) you can use:
+Anywhere you give a station (in a path, or as `calling_at` or `via`) you can use:
 
 - a **code**: `PAD`, `KGX`, `HDM`
 - a **name**, in any word order: `London Paddington`, `paddington`,
@@ -332,8 +332,9 @@ needs.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
+| `via` | — | Only journeys by way of this station, whether you change there or stay on the train |
 | `limit` | 10 | 1–100 options |
-| `max_changes` | 1 | 0–8. `0` means direct trains only |
+| `max_changes` | 1, or 4 with `via` | 0–8. `0` means direct trains only |
 | `min_interchange_min` | 5 | 1–60. The least time to allow for a change |
 | `from_time` / `to_time` | now / — | When to leave, UK time |
 | `network` | `gb` | `gb`, or `bay_area` for [the Bay Area](#the-san-francisco-bay-area) |
@@ -887,7 +888,7 @@ type ApiError = { message: string } & (
 );
 ```
 
-`parameter` is the name you used: `station`, `from`, `to` or `calling_at`
+`parameter` is the name you used: `station`, `from`, `to`, `via` or `calling_at`
 for stations.
 
 ```

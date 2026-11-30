@@ -283,6 +283,7 @@ export type Journey = JourneyDirect | JourneyWithChanges;
 export type JourneyRequest = {
 	from: StationArgument;
 	to: StationArgument;
+	via: StationArgument | null;
 	limit: number;
 	max_changes: number;
 	min_interchange_min: number;
@@ -667,7 +668,7 @@ export type Index = {
 /** HTTP 404. */
 export type ErrorStationNotFound = {
 	type: "station_not_found";
-	/** station, from, to or calling_at. */
+	/** station, from, to, via or calling_at. */
 	parameter: string;
 	query: string;
 	/** Near misses, never acted on for you. Empty when nothing came close. */
