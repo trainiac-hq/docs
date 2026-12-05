@@ -332,6 +332,11 @@ with both its times `cancelled`, unless only the timetable has cancelled it. A
 journey with changes is left out when any of its trains won't make the stops it
 needs.
 
+Some changes are on foot, such as King's Cross to St Pancras. The next leg's
+`from` is then another station than the last leg's `to`, and there's time to walk
+between them. Where no train goes all the way from `from` to `to`, a journey can
+start or end at the station next door, so show each leg's own stations.
+
 | Parameter | Default | Meaning |
 | --- | --- | --- |
 | `via` | — | Only journeys by way of this station, whether you change there or stay on the train |
