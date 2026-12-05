@@ -334,7 +334,7 @@ needs.
 | --- | --- | --- |
 | `via` | — | Only journeys by way of this station, whether you change there or stay on the train |
 | `limit` | 10 | 1–100 options |
-| `max_changes` | 1, or 4 with `via` | 0–8. `0` means direct trains only |
+| `max_changes` | 8 | 0–8. `0` means direct trains only |
 | `min_interchange_min` | 5 | 1–60. The least time to allow for a change |
 | `from_time` / `to_time` | now / — | When to leave, UK time |
 | `network` | `gb` | `gb`, or `bay_area` for [the Bay Area](#the-san-francisco-bay-area) |

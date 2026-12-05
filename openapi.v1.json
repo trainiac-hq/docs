@@ -281,7 +281,7 @@
             "name": "max_changes",
             "in": "query",
             "required": false,
-            "description": "0 for direct only, up to 8. Default 1, or 4 with via. A change at the via counts too.",
+            "description": "0 for direct only, up to 8. Default 8. A change at the via counts too.",
             "schema": {
               "type": "integer",
               "minimum": 0,

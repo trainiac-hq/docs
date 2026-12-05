@@ -34,7 +34,7 @@ def main():
     ap.add_argument("origin")
     ap.add_argument("destination")
     ap.add_argument("--from", dest="from_time", help="HH:MM, UK time")
-    ap.add_argument("--max-changes", type=int, default=1)
+    ap.add_argument("--max-changes", type=int, default=8)
     ap.add_argument("--limit", type=int, default=5)
     args = ap.parse_args()
 
