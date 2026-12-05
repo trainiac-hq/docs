@@ -167,11 +167,11 @@ Anywhere you give a station (in a path, or as `calling_at` or `via`) you can use
 - a **code**: `PAD`, `KGX`, `HDM`
 - a **name**, in any word order: `London Paddington`, `paddington`,
   `Haddenham & Thame Parkway` (in a path: `Haddenham%20%26%20Thame%20Parkway`)
-- a **group**: `London`, `Birmingham`, `Manchester`, `Glasgow`, `Edinburgh`
+- a **town**, which means all of its stations: `London`, `Cardiff`, `Liverpool`
 
 Exact codes win, then exact names, then the busiest match, so `Paddington`
 means the main station rather than the Elizabeth line platforms. If a name
-really is ambiguous (`bradford`), you get a `station_ambiguous` error with
+really is ambiguous (`ashford`), you get a `station_ambiguous` error with
 candidates instead of a guess.
 
 ```ts
