@@ -204,6 +204,7 @@ export type Departure = {
 	 * Which way round it goes, when it starts and ends at the station you asked about: one stop, or two where one doesn't tell it from another way round. Empty for any other train.
 	 */
 	via: Place[];
+	station: Place;
 	departs: Time;
 	platform: Platform;
 	calling_points: CallingPoint[];
@@ -233,13 +234,11 @@ export type DeparturesRequest = {
 	network: "gb" | "bay_area";
 };
 
-/**
- * One train, boarded at from and left at to. from is null only when the journey was asked from a group of stations and the itinerary does not say which one it leaves from.
- */
+/** One train, boarded at from and left at to. */
 export type Leg = {
 	train: Train;
 	service_class: ServiceClass;
-	from: Place | null;
+	from: Place;
 	departs: Time;
 	departure_platform: Platform;
 	to: Place;

@@ -1781,6 +1781,9 @@
             },
             "description": "Which way round it goes, when it starts and ends at the station you asked about: one stop, or two where one doesn't tell it from another way round. Empty for any other train."
           },
+          "station": {
+            "$ref": "#/components/schemas/Place"
+          },
           "departs": {
             "$ref": "#/components/schemas/Time"
           },
@@ -1842,6 +1845,7 @@
           "origin",
           "destination",
           "via",
+          "station",
           "departs",
           "platform",
           "calling_points",
@@ -1909,7 +1913,7 @@
         "additionalProperties": false
       },
       "Leg": {
-        "description": "One train, boarded at from and left at to. from is null only when the journey was asked from a group of stations and the itinerary does not say which one it leaves from.",
+        "description": "One train, boarded at from and left at to.",
         "type": "object",
         "properties": {
           "train": {
@@ -1919,14 +1923,7 @@
             "$ref": "#/components/schemas/ServiceClass"
           },
           "from": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Place"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/Place"
           },
           "departs": {
             "$ref": "#/components/schemas/Time"

@@ -252,7 +252,8 @@ type Departure = {
   origin: Place;                         // where it starts today
   destination: Place;                    // where it ends today
   via: Place[];                          // which way round it goes, when it starts and ends here
-  departs: Time;                         // from the station you asked about
+  station: Place;                        // where it leaves from: a town has several
+  departs: Time;                         // from there
   platform: Platform;
   calling_points: { station: Place; time: Time; platform: Platform }[]; // later stops, cancelled ones too
   destination_arrival: string | null;    // booked arrival at its destination
@@ -289,6 +290,7 @@ curl 'https://api.traini.ac/v1/departures/Crewe?calling_at=MAN&limit=1'
       "origin": { "type": "station", "crs": "SWA", "name": "Swansea" },
       "destination": { "type": "station", "crs": "MAN", "name": "Manchester Piccadilly" },
       "via": [],
+      "station": { "type": "station", "crs": "CRE", "name": "Crewe" },
       "departs": {
         "scheduled": "2026-11-29T18:30:00+00:00",
         "estimate": { "type": "forecast", "at": "2026-11-29T18:44:00+00:00", "source": "darwin" },
@@ -348,7 +350,7 @@ type Journey =
 type Leg = {
   train: Train;
   service_class: ServiceClass;
-  from: Place | null;    // null only when you asked from a group and we can't say which station
+  from: Place;
   departs: Time;
   departure_platform: Platform;
   to: Place;
