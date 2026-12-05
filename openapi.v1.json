@@ -442,7 +442,7 @@
             "name": "origin",
             "in": "query",
             "required": false,
-            "description": "Origin name fragment.",
+            "description": "Where it starts, today or as planned: a code, or words of its name.",
             "schema": {
               "type": "string"
             }
@@ -451,7 +451,7 @@
             "name": "destination",
             "in": "query",
             "required": false,
-            "description": "Destination name fragment.",
+            "description": "Where it ends, today or as planned: a code, or words of its name.",
             "schema": {
               "type": "string"
             }
