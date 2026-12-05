@@ -335,7 +335,8 @@ needs.
 Some changes are on foot, such as King's Cross to St Pancras. The next leg's
 `from` is then another station than the last leg's `to`, and there's time to walk
 between them. Where no train goes all the way from `from` to `to`, a journey can
-start or end at the station next door, so show each leg's own stations.
+start or end at the station next door if that's much better, so show each leg's
+own stations.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
