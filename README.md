@@ -2,11 +2,14 @@
   <img src=".github/banner.png" alt="Trainiac: docs for the Trainiac API and MCP server" width="100%">
 </p>
 
-Live UK train data, free, as typed JSON. Ask for a station's departures,
-plan a journey, find where a train is right now, or see today's delays and
-cancellations. It's all built from Network Rail's open feeds and National
-Rail's Darwin forecasts. Caltrain and BART in the San Francisco Bay Area
-are there too: [add `network=bay_area`](#the-san-francisco-bay-area).
+Live train data, free, as typed JSON. Ask for a station's departures, plan
+a journey, find where a train is right now, or see today's delays and
+cancellations. It answers for every train in Great Britain, from Network
+Rail's open feeds and National Rail's Darwin forecasts, and for Caltrain and
+BART in the San Francisco Bay Area, if you
+[add `network=bay_area`](#the-san-francisco-bay-area). The
+[MCP server](#use-it-from-an-ai-mcp) can tell you about the London Underground
+too. [Where it answers for](#where-it-answers-for) has the whole list.
 
 No sign-up, no API keys. Everything is a `GET`, and it works straight from a
 browser (CORS is open).
@@ -48,6 +51,20 @@ Base URL: `https://api.traini.ac`. `GET /v1` lists everything as JSON.
 | Today's headline numbers | [`/v1/summary`](#summary) |
 | Whether the data is fresh right now | [`/v1/status`](#status) |
 | Every train of a network, kept up to date on a page | [`/v1/stream`](#stream) |
+
+### Where it answers for
+
+| Place | How to ask | What's there |
+| --- | --- | --- |
+| Great Britain | `network=gb`, or leave it out | Every National Rail train, and freight and empty trains too |
+| San Francisco Bay Area | `network=bay_area` | Caltrain and BART. [How it's different](#the-san-francisco-bay-area) |
+| London Underground | The MCP server's `tube_` tools | The Tube's live trains, how each line is running, and ways between its stations. There's nothing for it under `/v1` |
+
+The [map at traini.ac](https://traini.ac) and the Trainiac app cover more
+places than the API does. They also have New York, Boston, Denmark, Finland
+and Amtrak, and Muni, VTA, SMART and the Capitol Corridor in the Bay Area.
+The API and the MCP server don't answer for any of those yet, so asking for
+one of them is a `400`.
 
 ### Four things worth knowing
 
@@ -183,8 +200,8 @@ type Resolution =
 
 ## The San Francisco Bay Area
 
-Every endpoint also answers for Caltrain and BART. Add `network=bay_area`
-to the query:
+Every endpoint but [Status](#status) also answers for Caltrain and BART. Add
+`network=bay_area` to the query:
 
 ```sh
 curl 'https://api.traini.ac/v1/departures/Millbrae?network=bay_area'
@@ -216,7 +233,9 @@ same shapes, with a few differences:
   between BART lines, up to `max_changes`.
 
 If the Bay Area's feeds are down, you get a `503` with
-`{"type": "network_unavailable"}`. A `network` we don't know is a `400`.
+`{"type": "network_unavailable"}`. Any `network` but `gb` and `bay_area` is a
+`400` `invalid_parameter`. Muni, VTA, SMART and the Capitol Corridor are on
+the map at traini.ac, but the API doesn't have them.
 
 Bay Area data is provided by [511.org](https://511.org/open-data).
 
@@ -767,9 +786,11 @@ official figures, which allow 5 or 10 minutes.
 
 ### Status
 
-`GET /v1/status`. Whether the API is answering, whether each feed is
-arriving, and how many trains are running. Answered from a snapshot at most
-15 seconds old: 1 unit, never waits for the database.
+`GET /v1/status`. Whether the API is answering, whether each of Great
+Britain's feeds is arriving, and how many trains are running there. Every
+other answer has its own [`live_data`](#every-answer-looks-the-same), which
+covers the Bay Area too. It's answered from a snapshot at most 15 seconds
+old, so it costs 1 unit and never waits for the database.
 
 ```ts
 type Status = {
@@ -977,6 +998,64 @@ server at `https://api.traini.ac/mcp`, so assistants like Claude can answer
   same URL. There's no key, and only the tools for
   [your own trips](https://traini.ac/connected-apps) need you to sign in.
 
+Then ask it things like:
+
+- "When's the next train from Paddington to Reading?"
+- "Is 1A23 running late?"
+- "What's been cancelled today, and why?"
+- "When's the next Caltrain from Palo Alto to San Francisco?"
+- "How's the Victoria line?"
+
+Each tool answers with JSON, as text. [Fair use](#fair-use) says what each
+one costs.
+
+### Train tools
+
+These answer the same questions as `/v1`. Each takes `network`: `gb`, the
+default, or `bay_area` for Caltrain and BART.
+
+| Tool | Arguments | What it answers | `/v1` twin |
+| --- | --- | --- | --- |
+| `departures` | `station`, `limit`, `from_time`, `to_time`, `calling_at` | A station's departure board | [Departures](#departures) |
+| `journey` | `from`, `to`, `via`, `limit`, `max_changes`, `min_interchange_min`, `from_time`, `to_time` | Trains from A to B, direct and with changes | [Journey](#journey) |
+| `train` | `headcode`, `train_id`, `operator`, `origin`, `destination`, `date` | Where one train is, or why it's cancelled | [Train](#train) |
+| `find_station` | `query` | Stations whose names or codes match | [Station search](#station-search) |
+| `station_activity` | `station`, `limit` | What actually ran at a station in the last 3 hours | [Station activity](#station-activity) |
+| `delays` | `min_minutes`, `limit`, `passenger_only` | The worst delays right now | [Delays](#delays) |
+| `cancellations` | `limit`, `passenger_only` | Today's cancellations, with reasons | [Cancellations](#cancellations) |
+| `live_summary` | none | Today's headline numbers | [Summary](#summary) |
+
+Their answers are the older JSON of [`/api`](#legacy-api), which is written
+for a model to read rather than for code.
+
+### Tube tools
+
+The London Underground has three tools of its own. They're made of TfL's
+live predictions, which only go 30 minutes ahead, so there's no timetable
+behind them: no first or last trains, and nothing for another day.
+
+| Tool | Arguments | What it answers |
+| --- | --- | --- |
+| `tube_departures` | `station`, `line` | The next trains from a Tube station, by line and platform, with where each is going and in how many minutes |
+| `tube_status` | none | How each line is running now, in TfL's words. It has the Elizabeth line, the Overground, the DLR and the trams too |
+| `tube_journey` | `from`, `to`, `from_time` | The quickest way between two Tube stations, and one with fewer changes if there is one, with the next trains you'd catch |
+
+A station is a Tube station's name, like `Oxford Circus`, or a London
+terminal, like `PAD`. `tube_departures` and `tube_journey` only know the
+Underground, not the Elizabeth line, the Overground, the DLR or buses. For a
+trip that takes a National Rail train too, ask `journey` for the train to or
+from a London terminal, and `tube_journey` for the rest.
+
+### Your own trips
+
+If you sign in, the MCP server can also read and change your Trainiac trips:
+`whoami`, `list_trips`, `search_trips`, `get_trip`, `trip_stats`,
+`trips_without_trains`, `list_changes`, `find_trains`, `add_trip`,
+`check_tickets`, `add_tickets`, `propose_corrections`, `apply_corrections`,
+`edit_trip`, `delete_trip` and `undo_change`. You allow it in the Trainiac app
+on your phone, and [traini.ac/connected-apps](https://traini.ac/connected-apps)
+says how. `/v1` takes no sign-in and knows nothing of anyone's trips.
+
 ## Terms of use
 
 The Trainiac API (everything under `api.traini.ac`, including the MCP
@@ -1000,7 +1079,10 @@ Don't rely on it for anything safety-critical.
 **Building something commercial?** The data underneath comes from Network
 Rail ([datafeeds.networkrail.co.uk](https://datafeeds.networkrail.co.uk))
 and National Rail ([opendata.nationalrail.co.uk](https://opendata.nationalrail.co.uk)),
-whose own licences cover commercial use: go to them directly. Not sure
+whose own licences cover commercial use: go to them directly. The Bay
+Area's data comes from [511.org](https://511.org/open-data) and the
+Underground's from [TfL](https://tfl.gov.uk/info-for/open-data-users/), and
+each has its own terms. Not sure
 whether your project counts? Ask on [Discord](https://traini.ac/discord).
 
 ## Fair use
@@ -1010,14 +1092,16 @@ work**, not requests, across `/v1`, `/api` and `/mcp` together:
 
 | Request | Units |
 | --- | --- |
-| [Journey](#journey) | 5 |
+| [Journey](#journey), and the `journey` tool | 5 |
 | [Journey](#journey) with `max_changes=0` (direct trains only) | 2 |
-| [Departures](#departures) | 3 |
-| Everything else | 1 |
+| [Departures](#departures), and the `departures` tool | 3 |
+| The trip tools `find_trains`, `check_tickets`, `add_tickets` and `propose_corrections` | 5 |
+| The trip tools `list_trips`, `get_trip` and `apply_corrections` | 2 |
+| Everything else, the Tube tools included | 1 |
 
 - **120 units a minute per address** (about 40 departure boards). Go over
   and you get a **429** `rate_limited` with `Retry-After`.
-- **14 units running at once across everyone, and 9 on any one endpoint.**
+- **30 units running at once across everyone, and 20 on any one endpoint.**
   These are shared by every caller, not counted per address. If they are
   taken, a request waits up to two seconds, then gets a **503**
   `database_busy` with `Retry-After: 1`. A page with many readers, each
@@ -1066,3 +1150,7 @@ The Bay Area's timetables and trip updates come from
 [511.org](https://511.org/open-data)'s GTFS and GTFS Realtime feeds for
 Caltrain and BART. Data provided by 511.org, under the
 [511 Open Data Agreement](https://511.org/sites/default/files/pdfs/511_Data_Agreement_Final.pdf).
+
+The Tube tools are made of TfL's live predictions and line statuses.
+Powered by TfL Open Data. Contains OS data © Crown copyright and database
+rights 2016 and Geomni UK Map data © and database rights 2019.
