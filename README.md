@@ -1051,7 +1051,7 @@ from a London terminal, and `tube_journey` for the rest.
 If you sign in, the MCP server can also read and change your Trainiac trips:
 `whoami`, `list_trips`, `search_trips`, `get_trip`, `trip_stats`,
 `trips_without_trains`, `list_changes`, `find_trains`, `add_trip`,
-`check_tickets`, `add_tickets`, `propose_corrections`, `apply_corrections`,
+`add_tickets`, `propose_corrections`, `apply_corrections`,
 `edit_trip`, `delete_trip` and `undo_change`. `add_trip` adds a train that
 `find_trains` found, or one you type in by hand from anywhere in the world, as
 the app does. You allow it in the Trainiac app
@@ -1097,7 +1097,7 @@ work**, not requests, across `/v1`, `/api` and `/mcp` together:
 | [Journey](#journey), and the `journey` tool | 5 |
 | [Journey](#journey) with `max_changes=0` (direct trains only) | 2 |
 | [Departures](#departures), and the `departures` tool | 3 |
-| The trip tools `find_trains`, `check_tickets`, `add_tickets` and `propose_corrections` | 5 |
+| The trip tools `find_trains`, `add_tickets` and `propose_corrections` | 5 |
 | The trip tools `list_trips`, `get_trip` and `apply_corrections` | 2 |
 | Everything else, the Tube tools included | 1 |
 
