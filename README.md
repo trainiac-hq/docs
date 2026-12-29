@@ -1052,7 +1052,9 @@ If you sign in, the MCP server can also read and change your Trainiac trips:
 `whoami`, `list_trips`, `search_trips`, `get_trip`, `trip_stats`,
 `trips_without_trains`, `list_changes`, `find_trains`, `add_trip`,
 `check_tickets`, `add_tickets`, `propose_corrections`, `apply_corrections`,
-`edit_trip`, `delete_trip` and `undo_change`. You allow it in the Trainiac app
+`edit_trip`, `delete_trip` and `undo_change`. `add_trip` adds a train that
+`find_trains` found, or one you type in by hand from anywhere in the world, as
+the app does. You allow it in the Trainiac app
 on your phone, and [traini.ac/connected-apps](https://traini.ac/connected-apps)
 says how. `/v1` takes no sign-in and knows nothing of anyone's trips.
 
